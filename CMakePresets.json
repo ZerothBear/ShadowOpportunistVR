@@ -14,7 +14,7 @@
         "BUILD_TESTS": "OFF",
         "SKSE_SUPPORT_XBYAK": "ON",
         "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL",
-        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/extern/vcpkg/scripts/buildsystems/vcpkg.cmake",
         "VCPKG_OVERLAY_PORTS": "${sourceDir}/cmake/ports/",
         "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
         "CMAKE_CXX_FLAGS": "/EHsc /MP /W4 /WX $penv{CXXFLAGS}"
@@ -47,6 +47,37 @@
       }
     },
     {
+      "name": "build-release-vr",
+      "inherits": [
+        "base"
+      ],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "ENABLE_SKYRIM_VR": "ON",
+        "ENABLE_SKYRIM_SE": "OFF",
+        "ENABLE_SKYRIM_AE": "OFF"
+      }
+    },
+    {
+      "name": "build-debug-vr",
+      "inherits": [
+        "base"
+      ],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENABLE_SKYRIM_VR": "ON",
+        "ENABLE_SKYRIM_SE": "OFF",
+        "ENABLE_SKYRIM_AE": "OFF"
+      }
+    },
+    {
+      "name": "build-release-vr-sw",
+      "inherits": [
+        "build-release-vr"
+      ],
+      "binaryDir": "${sourceDir}/build/build-release-vr-sw"
+    },
+    {
       "name": "build-wait-debugger",
       "inherits": [
         "build-debug"
@@ -63,8 +94,23 @@
       "configuration": "RelWithDebInfo"
     },
     {
+      "name": "release-vr",
+      "configurePreset": "build-release-vr",
+      "configuration": "RelWithDebInfo"
+    },
+    {
+      "name": "release-vr-sw",
+      "configurePreset": "build-release-vr-sw",
+      "configuration": "RelWithDebInfo"
+    },
+    {
       "name": "debug",
       "configurePreset": "build-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "debug-vr",
+      "configurePreset": "build-debug-vr",
       "configuration": "Debug"
     },
     {

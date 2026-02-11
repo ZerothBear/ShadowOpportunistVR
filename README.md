@@ -11,8 +11,16 @@ Open terminal (e.g., PowerShell) and run the following commands:
 ```
 git clone --recurse-submodules -j8 https://github.com/gabriel-andreescu/ShadowOpportunist.git
 cd ShadowOpportunist
+.\extern\vcpkg\bootstrap-vcpkg.bat
 cmake --preset=build-release
 cmake --build --preset=release
+```
+
+If you already cloned without submodules:
+
+```
+git submodule update --init --recursive
+.\extern\vcpkg\bootstrap-vcpkg.bat
 ```
 
 Optionally:
@@ -59,6 +67,8 @@ On first run, the plugin creates a config file at:
 Data/SKSE/Plugins/ShadowOpportunist.ini
 ```
 
+Architecture and module conventions are documented in `docs/Architecture.md`.
+
 ---
 
 ## Requirements
@@ -68,8 +78,8 @@ Data/SKSE/Plugins/ShadowOpportunist.ini
     - Desktop development with C++
 - [CMake](https://cmake.org/)
     - Add the cmake.exe install path to the `PATH` environment variable
-- [Vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started?pivots=shell-powershell#1---set-up-vcpkg)
-    - Add a new `VCPKG_ROOT` environment variable pointing to the root folder of vcpkg (e.g., `C:\vcpkg`)
+- [Vcpkg](https://github.com/microsoft/vcpkg)
+    - Included as a git submodule at `extern/vcpkg`
 
 ### **Register Visual Studio as a Generator**
 
