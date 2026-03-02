@@ -1,6 +1,7 @@
 #include "PCH.h"
 
 #include "hooks/DetectionHooks.h"
+#include "hooks/ambush/AmbushHitEvents.h"
 #include "hooks/detection/DetectionShared.h"
 
 #include "config/Settings.h"
@@ -11,45 +12,62 @@ namespace shadow::hooks::detail
     void ResolveRequiredPerks()
     {
         auto* settings = shadow::config::Settings::GetSingleton();
-        if (!settings->requirePerk) {
-            return;
+        requiredOpportunistPerks.clear();
+        requiredVanisherPerks.clear();
+
+        if (settings->requireOpportunistPerk) {
+            requiredOpportunistPerks.reserve(1);
+            requiredOpportunistPerks.push_back(stl::require_form<RE::BGSPerk>(
+                shadow::config::Settings::pluginNamePerk,
+                shadow::config::Settings::defaultOpportunistPerkID,
+                "bRequireOpportunistPerk"));
+            logger::info(
+                "Resolved opportunist perk {}|0x{:06X}",
+                shadow::config::Settings::pluginNamePerk,
+                shadow::config::Settings::defaultOpportunistPerkID);
         }
 
-        if (!settings->requiredPerks.empty()) {
-            requiredPerks.reserve(settings->requiredPerks.size());
-            for (auto&& [plugin, id] : settings->requiredPerks) {
-                requiredPerks.push_back(stl::require_form<RE::BGSPerk>(plugin, id, "sRequiredPerks"));
-                logger::info("Resolved perk {}|0x{:06X}", plugin, id);
-            }
-            return;
+        if (settings->requireVanisherPerk) {
+            requiredVanisherPerks.reserve(1);
+            requiredVanisherPerks.push_back(stl::require_form<RE::BGSPerk>(
+                shadow::config::Settings::pluginNamePerk,
+                shadow::config::Settings::defaultVanisherPerkID,
+                "bRequireVanisherPerk"));
+            logger::info(
+                "Resolved vanisher perk {}|0x{:06X}",
+                shadow::config::Settings::pluginNamePerk,
+                shadow::config::Settings::defaultVanisherPerkID);
         }
-
-        requiredPerks.reserve(1);
-        requiredPerks.push_back(stl::require_form<RE::BGSPerk>(
-            shadow::config::Settings::pluginNamePerk,
-            shadow::config::Settings::defaultRequiredPerkID,
-            "bRequirePerk"));
-        logger::info("Resolved default perk {}|0x{:06X}", shadow::config::Settings::pluginNamePerk, shadow::config::Settings::defaultRequiredPerkID);
     }
 
-    void ModifyEffectsDuration(const std::uint32_t duration)
+    void ApplyEffectTuning(const std::uint32_t duration, const std::uint32_t slowTimePercent)
     {
-        auto cloneEffectsWithDuration = [&](const RE::BSTArray<RE::Effect*>& source) {
+        auto cloneEffects = [&](const RE::BSTArray<RE::Effect*>& source, const bool overrideMagnitude) {
             RE::BSTArray<RE::Effect*> result;
             for (const auto* effect : source) {
                 if (effect) {
                     auto* cloned = new RE::Effect(*effect);
                     cloned->effectItem.duration = duration;
+                    if (overrideMagnitude && cloned->effectItem.magnitude > 0.0F) {
+                        cloned->effectItem.magnitude = static_cast<float>(slowTimePercent) / 100.0F;
+                    }
                     result.emplace_back(cloned);
                 }
             }
             return result;
         };
 
-        shadowOpportunistSpell->effects = cloneEffectsWithDuration(shadowOpportunistSpell->effects);
-        shadowOpportunistFeedbackSpell->effects = cloneEffectsWithDuration(shadowOpportunistFeedbackSpell->effects);
+        shadowOpportunistSpell->effects = cloneEffects(shadowOpportunistSpell->effects, true);
+        shadowOpportunistFeedbackSpell->effects = cloneEffects(shadowOpportunistFeedbackSpell->effects, false);
+        shadowVanisherSpell->effects = cloneEffects(shadowVanisherSpell->effects, true);
+        shadowVanisherFeedbackSpell->effects = cloneEffects(shadowVanisherFeedbackSpell->effects, false);
         lastDurationApplied.store(duration, std::memory_order_release);
-        logger::info("Effect duration overridden to {}s", duration);
+        lastSlowTimePercentApplied.store(slowTimePercent, std::memory_order_release);
+        logger::info(
+            "Effect tuning overridden: duration={}s cooldown={}s slowTime={}%",
+            duration,
+            shadow::config::Settings::GetSingleton()->cooldownSeconds,
+            slowTimePercent);
     }
 }
 
@@ -64,26 +82,27 @@ namespace shadow::hooks
         detail::shadowOpportunistFeedbackSpell = stl::require_form<RE::SpellItem>(
             shadow::config::Settings::pluginName,
             detail::kShadowOpportunistFeedbackSpellID);
+        detail::shadowVanisherSpell = stl::require_form<RE::SpellItem>(
+            shadow::config::Settings::pluginName,
+            detail::kShadowVanisherSpellID);
+        detail::shadowVanisherFeedbackSpell = stl::require_form<RE::SpellItem>(
+            shadow::config::Settings::pluginName,
+            detail::kShadowVanisherFeedbackSpellID);
         logger::info(
-            "Resolved forms: spell={}, feedback={}",
+            "Resolved forms: sneakSpell={} sneakFeedback={} ambushSpell={} ambushFeedback={}",
             detail::kShadowOpportunistSpellID,
-            detail::kShadowOpportunistFeedbackSpellID);
+            detail::kShadowOpportunistFeedbackSpellID,
+            detail::kShadowVanisherSpellID,
+            detail::kShadowVanisherFeedbackSpellID);
 
-        if (const auto duration = shadow::config::Settings::GetSingleton()->duration;
-            duration != shadow::config::Settings::defaultDuration) {
-            detail::ModifyEffectsDuration(duration);
-        } else {
-            detail::lastDurationApplied.store(duration, std::memory_order_release);
-        }
+        auto* settings = shadow::config::Settings::GetSingleton();
+        detail::ApplyEffectTuning(settings->duration, settings->slowTimePercent);
 
         detail::ResolveRequiredPerks();
-        if (!detail::requiredPerks.empty()) {
-            logger::info("Resolved {} required perks", detail::requiredPerks.size());
-        }
-
-        if (shadow::config::Settings::GetSingleton()->enableSlowTimeImmunity) {
-            logger::warn("bSlowTimePlayerImmunity is enabled, but this build does not hook SetMagicTimeSlowdown; immunity is inactive.");
-        }
+        logger::info(
+            "Resolved required perks: opportunist={} vanisher={}",
+            detail::requiredOpportunistPerks.size(),
+            detail::requiredVanisherPerks.size());
 
         if (auto* gsCollection = RE::GameSettingCollection::GetSingleton()) {
             if (const auto* gs = gsCollection->GetSetting("iCombatStealthPointSneakDetectionThreshold")) {
@@ -103,6 +122,8 @@ namespace shadow::hooks
             stl::write_thunk_call<DetectionCalculationHook>(calculateDetectionLoc);
         }
 
+        SO::Ambush::Install();
+
         logger::info("Hooks installed successfully");
     }
 
@@ -111,20 +132,25 @@ namespace shadow::hooks
         auto* settings = shadow::config::Settings::GetSingleton();
         settings->Load();
 
-        detail::requiredPerks.clear();
         detail::ResolveRequiredPerks();
-        if (!detail::requiredPerks.empty()) {
-            logger::info("Resolved {} required perks", detail::requiredPerks.size());
-        }
+        logger::info(
+            "Resolved required perks: opportunist={} vanisher={}",
+            detail::requiredOpportunistPerks.size(),
+            detail::requiredVanisherPerks.size());
 
-        if (detail::shadowOpportunistSpell && detail::shadowOpportunistFeedbackSpell) {
+        if (detail::shadowOpportunistSpell &&
+            detail::shadowOpportunistFeedbackSpell &&
+            detail::shadowVanisherSpell &&
+            detail::shadowVanisherFeedbackSpell) {
             const auto duration = settings->duration;
-            const auto last = detail::lastDurationApplied.load(std::memory_order_acquire);
-            if (duration != last) {
-                detail::ModifyEffectsDuration(duration);
+            const auto lastDuration = detail::lastDurationApplied.load(std::memory_order_acquire);
+            const auto slowTimePercent = settings->slowTimePercent;
+            const auto lastSlowTimePercent = detail::lastSlowTimePercentApplied.load(std::memory_order_acquire);
+            if (duration != lastDuration || slowTimePercent != lastSlowTimePercent) {
+                detail::ApplyEffectTuning(duration, slowTimePercent);
             }
         } else {
-            logger::warn("Reload settings: spells not resolved yet; duration not updated");
+            logger::warn("Reload settings: spells not resolved yet; effect tuning not updated");
         }
 
         if (auto* gsCollection = RE::GameSettingCollection::GetSingleton()) {
@@ -134,7 +160,10 @@ namespace shadow::hooks
             }
         }
 
+        logger::info("Encounter config: graceMs={} gapMs={} familyCdMs={}",
+            settings->combatEndGraceMs, settings->globalMinGapMs, settings->familyCooldownMs);
+
         logger::info("Settings reloaded");
-        RE::DebugMessageBox("Shadow Opportunist: settings reloaded");
+        RE::SendHUDMessage::ShowHUDMessage("Shadow Opportunist VR: settings reloaded");
     }
 }

@@ -1,4 +1,4 @@
-# Shadow Opportunist
+# Shadow Opportunist VR
 
 A lightweight SKSE plugin that applies temporary bonuses when the player is detected while sneaking.
 
@@ -42,7 +42,7 @@ cp CMakeUserPresets.json.template CMakeUserPresets.json
 #### Option 2:
 
 - build [SKSE](https://github.com/ianpatt/skse64) from sources with the Debug config
-- copy the built files and their PDB to the Skyrim folder
+- copy the built files to the Skyrim folder
 - run `skse64_loader.exe`
 - attach debugger to `SkyrimSE.exe`
 

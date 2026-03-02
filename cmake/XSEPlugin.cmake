@@ -2,6 +2,11 @@ add_compile_definitions(SKYRIM)
 set(CommonLibPath "extern/CommonLibSSE-NG")
 set(CommonLibName "CommonLibSSE")
 
+# Force VR-only runtime targeting for CommonLibSSE-NG
+set(ENABLE_SKYRIM_VR ON CACHE BOOL "Enable Skyrim VR runtime support" FORCE)
+set(ENABLE_SKYRIM_SE OFF CACHE BOOL "Disable Skyrim SE runtime support" FORCE)
+set(ENABLE_SKYRIM_AE OFF CACHE BOOL "Disable Skyrim AE runtime support" FORCE)
+
 add_library("${PROJECT_NAME}" SHARED)
 
 target_compile_features(

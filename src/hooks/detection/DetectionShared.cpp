@@ -17,9 +17,16 @@ namespace shadow::hooks::detail
     std::atomic<std::uint64_t> lastApplyMs{ 0 };
     std::atomic<std::uint64_t> lastPlayerSneakMs{ 0 };
     std::atomic<std::uint32_t> lastDurationApplied{ shadow::config::Settings::defaultDuration };
+    std::atomic<std::uint32_t> lastSlowTimePercentApplied{ shadow::config::Settings::defaultSlowTimePercent };
+    std::atomic<std::uint64_t> effectActiveUntilMs{ 0 };
+    std::mutex encounterStateMutex{};
+    SO::Detection::EncounterState g_encounterState{};
     RE::SpellItem* shadowOpportunistSpell = nullptr;
     RE::SpellItem* shadowOpportunistFeedbackSpell = nullptr;
-    std::vector<RE::BGSPerk*> requiredPerks;
+    RE::SpellItem* shadowVanisherSpell = nullptr;
+    RE::SpellItem* shadowVanisherFeedbackSpell = nullptr;
+    std::vector<RE::BGSPerk*> requiredOpportunistPerks;
+    std::vector<RE::BGSPerk*> requiredVanisherPerks;
 
     const char* ToString(const DetectionRejectReason reason) noexcept
     {
@@ -119,29 +126,82 @@ namespace shadow::hooks::detail
         return player;
     }
 
-    bool CheckEffectPrerequisites()
+    bool IsFamilyEnabled(const SO::Detection::TriggerFamily family) noexcept
     {
+        const auto* settings = shadow::config::Settings::GetSingleton();
+
+        switch (family) {
+        case SO::Detection::TriggerFamily::SneakDetected:
+            return settings->enableShadowOpportunist;
+        case SO::Detection::TriggerFamily::AmbushHit:
+            return settings->enableShadowVanisher;
+        case SO::Detection::TriggerFamily::Count:
+            break;
+        }
+
+        return false;
+    }
+
+    bool CheckEffectPrerequisites(const SO::Detection::TriggerFamily family)
+    {
+        const auto* settings = shadow::config::Settings::GetSingleton();
+        if (!IsFamilyEnabled(family)) {
+            logger::debug(
+                "Trigger family disabled in settings: family={}({})",
+                static_cast<std::uint8_t>(family),
+                SO::Detection::ToString(family));
+            return false;
+        }
+
         const auto* player = GetValidatedPlayer();
         if (!player) {
             return false;
         }
 
-        if (!stl::has_all_required_perks(player, requiredPerks)) {
-            logger::debug("Missing required perks");
+        bool requirePerk = false;
+        const std::vector<RE::BGSPerk*>* requiredPerkSet = nullptr;
+        switch (family) {
+        case SO::Detection::TriggerFamily::SneakDetected:
+            requirePerk = settings->requireOpportunistPerk;
+            requiredPerkSet = &requiredOpportunistPerks;
+            break;
+        case SO::Detection::TriggerFamily::AmbushHit:
+            requirePerk = settings->requireVanisherPerk;
+            requiredPerkSet = &requiredVanisherPerks;
+            break;
+        case SO::Detection::TriggerFamily::Count:
+            return false;
+        }
+
+        if (requirePerk && (!requiredPerkSet || !stl::has_all_required_perks(player, *requiredPerkSet))) {
+            logger::debug(
+                "Missing required perk(s): family={}({})",
+                static_cast<std::uint8_t>(family),
+                SO::Detection::ToString(family));
             return false;
         }
 
         return true;
     }
 
-    bool ValidateGameResources()
+    bool SelectSpellsForFamily(const SO::Detection::TriggerFamily family, RE::SpellItem*& mainSpell, RE::SpellItem*& feedbackSpell) noexcept
     {
-        if (!shadowOpportunistSpell || !shadowOpportunistFeedbackSpell) {
-            logger::error("Critical game resources not loaded properly");
-            return false;
+        switch (family) {
+        case SO::Detection::TriggerFamily::SneakDetected:
+            mainSpell = shadowOpportunistSpell;
+            feedbackSpell = shadowOpportunistFeedbackSpell;
+            return mainSpell && feedbackSpell;
+        case SO::Detection::TriggerFamily::AmbushHit:
+            mainSpell = shadowVanisherSpell;
+            feedbackSpell = shadowVanisherFeedbackSpell;
+            return mainSpell && feedbackSpell;
+        case SO::Detection::TriggerFamily::Count:
+            break;
         }
 
-        return true;
+        mainSpell = nullptr;
+        feedbackSpell = nullptr;
+        return false;
     }
 
     DetectionRejectReason GetDetectionRejectReason(RE::Actor* self, RE::Actor* target, const bool* hasLOS, const SneakState& sneaking)
@@ -158,11 +218,11 @@ namespace shadow::hooks::detail
         if (self->IsDeleted()) {
             return DetectionRejectReason::SelfDeleted;
         }
-        if (self->IsDead()) {
+        const auto* settings = shadow::config::Settings::GetSingleton();
+        if (settings->strictRejectDead && self->IsDead()) {
             return DetectionRejectReason::SelfDead;
         }
 
-        const auto* settings = shadow::config::Settings::GetSingleton();
         if (settings->rejectMarkedForDeletionActors && self->IsMarkedForDeletion()) {
             return DetectionRejectReason::SelfMarkedForDeletion;
         }
@@ -200,12 +260,12 @@ namespace shadow::hooks::detail
             return false;
         }
 
-        const auto durationMs = static_cast<std::uint64_t>(shadow::config::Settings::GetSingleton()->duration) * 1000;
-        if (durationMs == 0) {
+        const auto cooldownMs = static_cast<std::uint64_t>(shadow::config::Settings::GetSingleton()->cooldownSeconds) * 1000;
+        if (cooldownMs == 0) {
             return false;
         }
 
-        return (nowMs - last) < durationMs;
+        return (nowMs - last) < cooldownMs;
     }
 
     const char* SafeName(RE::Actor* actor)
@@ -236,7 +296,8 @@ namespace shadow::hooks::detail
         }
 
         const auto interval = settings->decisionLogInterval;
-        if (!force && (interval == 0 || tick % interval != 0)) {
+        const bool selfDeadReject = rejectReason == DetectionRejectReason::SelfDead;
+        if (!force && !selfDeadReject && (interval == 0 || tick % interval != 0)) {
             return;
         }
 
@@ -248,12 +309,21 @@ namespace shadow::hooks::detail
         const bool hostile = (self && target) ? self->IsHostileToActor(target) : false;
         const bool targeting = (self && target) ? self->IsCombatTarget(target) : false;
         const bool los = hasLOS && *hasLOS;
+        const bool selfDead = self && self->IsDead();
+        const bool selfDeleted = self && self->IsDeleted();
+        const bool selfMarkedForDeletion = self && self->IsMarkedForDeletion();
+        const bool hasCurrentProcess = self && self->GetActorRuntimeData().currentProcess != nullptr;
+        const bool is3DLoaded = self && self->Is3DLoaded();
+        std::int32_t lifeState = -1;
+        if (const auto* actorState = self ? self->AsActorState() : nullptr) {
+            lifeState = static_cast<std::int32_t>(actorState->GetLifeState());
+        }
         const bool scoreAtThreshold = score && *score >= combatThreshold.load(std::memory_order_acquire);
         const bool gatePassed = rejectReason == DetectionRejectReason::None;
 
         logger::debug(
             "Decision: self={} (0x{:X}) target={} (0x{:X}) player={} combat={} sneak={} (raw={} force={} graphS={} graphC={} grace={}) hostile={} hasLOS={} "
-            "score={} reqLevel={} threshold={} scoreAtThreshold={} spotted={} triggerOnSpotted={} cooldown={} queued={} reqCombat={} reqSneak={} reqHostile={} targeting={} reqTarget={} reqLOS={} rejectMarked={} gatePassed={} rejectReason={}",
+            "selfDead={} strictRejectDead={} score={} reqLevel={} threshold={} scoreAtThreshold={} spotted={} triggerOnSpotted={} cooldown={} queued={} reqCombat={} reqSneak={} reqHostile={} targeting={} reqTarget={} reqLOS={} rejectMarked={} gatePassed={} rejectReason={}",
             SafeName(self),
             self ? self->GetFormID() : 0,
             SafeName(target),
@@ -268,6 +338,8 @@ namespace shadow::hooks::detail
             sneakingState.grace,
             hostile,
             los,
+            selfDead,
+            settings->strictRejectDead,
             scoreVal,
             reqLevel,
             combatThreshold.load(),
@@ -285,5 +357,36 @@ namespace shadow::hooks::detail
             settings->rejectMarkedForDeletionActors,
             gatePassed,
             ToString(rejectReason));
+
+        if (selfDeadReject) {
+            logger::debug(
+                "SelfDead reject details: self={} (0x{:X}) target={} (0x{:X}) isDead={} isDeleted={} isMarkedForDeletion={} lifeState={} hasCurrentProcess={} is3DLoaded={}",
+                SafeName(self),
+                self ? self->GetFormID() : 0,
+                SafeName(target),
+                target ? target->GetFormID() : 0,
+                selfDead,
+                selfDeleted,
+                selfMarkedForDeletion,
+                lifeState,
+                hasCurrentProcess,
+                is3DLoaded);
+        }
+    }
+
+    SO::Detection::EncounterConfig BuildEncounterConfig()
+    {
+        const auto* s = shadow::config::Settings::GetSingleton();
+        return {
+            static_cast<std::uint64_t>(s->combatEndGraceMs),
+            static_cast<std::uint64_t>(s->globalMinGapMs),
+            static_cast<std::uint64_t>(s->familyCooldownMs)
+        };
+    }
+
+    bool IsEffectCurrentlyActive(const std::uint64_t nowMs)
+    {
+        const auto until = effectActiveUntilMs.load(std::memory_order_acquire);
+        return until != 0 && nowMs < until;
     }
 }

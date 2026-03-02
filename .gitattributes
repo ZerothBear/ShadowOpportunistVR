@@ -1,2 +1,11 @@
 # Auto detect text files and perform LF normalization
-* text=auto
+* text=auto eol=lf
+
+# Binary files
+*.esp binary
+*.bsa binary
+*.nif binary
+*.dds binary
+*.pex binary
+*.dll binary
+*.pdb binary

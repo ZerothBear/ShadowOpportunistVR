@@ -4,3 +4,5 @@ dist/
 .vs*/
 CMakeUserPresets.json
 .vscode
+Papyrus/
+deploy/
