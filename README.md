@@ -81,16 +81,13 @@ Open PowerShell and run the following command:
 ## User Requirements
 
 - [VR Address Library for SKSEVR](https://www.nexusmods.com/skyrimspecialedition/mods/58101) - needed for VR
-- [Shadow Opportunist - A Sneak Addon] (https://www.nexusmods.com/skyrimspecialedition/mods/152602)
+- [Shadow Opportunist - A Sneak Addon](https://www.nexusmods.com/skyrimspecialedition/mods/152602)
 
 ---
 
 ## Credits
 The following projects and repositories were used or referenced:
-
+- [ShadowOpportunist](https://github.com/gabriel-andreescu/ShadowOpportunist)
 - [CommonLibSSE NG](https://github.com/alandtse/CommonLibVR/tree/ng)
-- [CLibUtil](https://github.com/powerof3/CLibUtil)
-- [CLibNGPluginTemplate](https://github.com/ThirdEyeSqueegee/CLibNGPluginTemplate)
 - [powerof3's repos](https://github.com/powerof3)
-- [Monitor221hz's repos](https://github.com/Monitor221hz)
 ---
