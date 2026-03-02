@@ -1,6 +1,10 @@
 # Shadow Opportunist VR
 
-A lightweight SKSE plugin that applies temporary bonuses when the player is detected while sneaking.
+A quick port of Shadow opportunist to Skyrim VR, as the original didn't work as intended in VR.
+I've added an MCM menu to allow controls regarding duration and potency of the effect, whether the Sneak perk is required, and for debugging. 
+I've also added a new mirrored power: Shadow Vanisher, which triggers the same magic effect when the Player is sneaked upon (attacked from the rear). 
+Not 100% polished yet, but it's a functional version. 
+
 
 ---
 
@@ -28,23 +32,6 @@ Optionally:
 ```
 cp CMakeUserPresets.json.template CMakeUserPresets.json
 ```
-
-### **Debugging**
-
-- [Steamless](https://github.com/atom0s/Steamless/releases)
-
-#### Option 1:
-
-- set `WAIT_FOR_DEBUGGER` to `ON` in your CMake preset
-- run `skse64_loader.exe`
-- attach debugger to `SkyrimSE.exe`
-
-#### Option 2:
-
-- build [SKSE](https://github.com/ianpatt/skse64) from sources with the Debug config
-- copy the built files to the Skyrim folder
-- run `skse64_loader.exe`
-- attach debugger to `SkyrimSE.exe`
 
 ### **Deployment**
 
@@ -93,25 +80,17 @@ Open PowerShell and run the following command:
 
 ## User Requirements
 
-- [Address Library for SKSE](https://www.nexusmods.com/skyrimspecialedition/mods/32444) - needed for SE/AE
 - [VR Address Library for SKSEVR](https://www.nexusmods.com/skyrimspecialedition/mods/58101) - needed for VR
+- [Shadow Opportunist - A Sneak Addon] (https://www.nexusmods.com/skyrimspecialedition/mods/152602)
 
 ---
 
 ## Credits
-
-Thanks to the entire open source community, it provided a ton of invaluable information during my learning.
-A special thanks to [Doodlum](https://github.com/doodlum), who pointed me in the right direction when I started.
-
-The following projects and repositories were directly used or served as important references:
+The following projects and repositories were used or referenced:
 
 - [CommonLibSSE NG](https://github.com/alandtse/CommonLibVR/tree/ng)
 - [CLibUtil](https://github.com/powerof3/CLibUtil)
-- [skyrim-community-shaders](https://github.com/doodlum/skyrim-community-shaders)
 - [CLibNGPluginTemplate](https://github.com/ThirdEyeSqueegee/CLibNGPluginTemplate)
 - [powerof3's repos](https://github.com/powerof3)
 - [Monitor221hz's repos](https://github.com/Monitor221hz)
-- ThirdEyeSqueegee's repos
-- the xRE SE Discord channel
-
 ---
